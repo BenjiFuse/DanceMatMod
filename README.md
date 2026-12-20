@@ -1,5 +1,7 @@
 # DanceMatMod
 
+[Open DanceMat Studio](https://benjifuse.github.io/DanceMatMod/) · [Quick-start guide (PDF)](docs/DanceMat-Quick-Start.pdf)
+
 DanceMatMod replaces the original dance mat controller with a Raspberry Pi Pico W. It keeps the nine pressure pads, four control buttons, nine indicator LEDs, mode and score displays, and speaker. The target is a standalone mat that can play custom songs and timed routines, with a browser page for Bluetooth diagnostics and, later, content management.
 
 Start with the [Pico W pinout and bench notes](hardware.md). The pad and button inputs, LEDs, and display passed the prototype bench checks. The first integration milestone is to show all 13 inputs live in the browser over Bluetooth Low Energy (BLE) while the mat continues to run its own hardware.
