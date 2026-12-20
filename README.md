@@ -2,65 +2,133 @@
 
 [Open DanceMat Studio](https://benjifuse.github.io/DanceMatMod/) · [Quick-start guide (PDF)](docs/DanceMat-Quick-Start.pdf)
 
-DanceMatMod replaces the original dance mat controller with a Raspberry Pi Pico W. It keeps the nine pressure pads, four control buttons, nine indicator LEDs, mode and score displays, and speaker. The target is a standalone mat that can play custom songs and timed routines, with a browser page for Bluetooth diagnostics and, later, content management.
+DanceMatMod is a standalone dance game for a Raspberry Pi Pico retrofit. The original nine pressure pads, four control buttons, indicator LEDs, mode and score displays, and speaker stay in use. DanceMat Studio builds and transfers song challenges over USB on the original Pico. The Pico W also supports Bluetooth.
 
-Start with the [Pico W pinout and bench notes](hardware.md). The pad and button inputs, LEDs, and display passed the prototype bench checks. The first integration milestone is to show all 13 inputs live in the browser over Bluetooth Low Energy (BLE) while the mat continues to run its own hardware.
+[Hardware pinout and bench notes](hardware.md)
 
-## Production firmware plan
+## Controls
 
-| Milestone | Work | Done when |
+- **Power** starts or shuts down the game. Both transitions play a short, original MIDI-note jingle and cycle the display for 1.5 seconds. A full start always opens the main menu at mode 1. The Pico uses software standby so the existing button can wake it while power is available.
+- **Middle-left and middle-right** cycle choices and wrap at either end. The left digit shows the selected mode. On the main menu, the right digits show `00` and briefly go blank every two seconds. In a mode, they show the current track, difficulty, instrument, score, or Bluetooth status.
+- **Tap Start** to enter a mode or confirm a submenu choice. In an active game, a tap returns to the main menu. **Hold Start for one second** to return to the menu from a submenu or active mode without confirming its selection.
+- **VOL− and VOL+** adjust the PCM amplitude in steps of 1,000 from 1,000 through 8,000 while the game is on. The bench build starts at 2,000. Confirm the speaker limit before exercising the maximum repeatedly.
+
+## Game modes
+
+| Left digit | Mode | Submenu and play |
 | --- | --- | --- |
-| 1. Hardware drivers | Use the original RP2040 Pico W with the Arduino-Pico board package used for the diagnostics. Keep the GPIO, polarity, and LED direction tables in one board definition. Reproduce the USB serial button, LED, and display checks. | All 13 inputs, all nine LEDs, and both display fields can be exercised independently. |
-| 2. BLE and browser diagnostics | Enable Bluetooth in the Arduino-Pico build. Advertise the input service below, then build the static companion page against the same packet format. | Two pads can stay held together, and the page recovers the correct state after a disconnect. |
-| 3. Audio and local routines | Bring up the MAX98357A with a low-volume I²S tone. Prototype MIDI synthesis from onboard LittleFS and one matching timed routine. Retain the physical volume controls and use the audio playback position to schedule cues. | A song plays with repeatable cue timing and no audio underruns or input regressions under BLE load. |
-| 4. Custom content and release | Add browser tooling to import a MIDI file and create or load its routine. Define a separate versioned BLE transfer service before enabling upload. Pin the board package and toolchain, document flash and BOOTSEL recovery, and test the release build on the mat. | A validated song and routine survive a restart and play without the browser. An interrupted or invalid upload leaves the previous playable library intact. |
+| 1 | Song Challenges | Select a numbered song in the right digits. Tap Start to play its MIDI-derived audio and run its dance track. The right digits show the score. After the end, the score flashes three times, with 0.5 s on and 0.5 s off, then the track submenu returns. |
+| 2 | Simon Says | Choose difficulty 01, 02, or 03. Watch the sequence of lit pads and tones, then repeat it. A correct round adds one pad. A wrong pad or missed deadline ends the round. The right digits count completed rounds. |
+| 3 | Freeplay | Choose one of four instrument presets, then tap Start. Each pad plays its own note and lights its indicator while held. Pitches rise left to right and bottom to top. |
+| 4 | Song transfer | A Pico W advertises for Bluetooth in this mode, and either board can connect by USB. Once connected, the right digits show 00 at idle and upload progress from 00 to 99. |
 
-[Arduino-Pico BLE library and build settings](https://arduino-pico.readthedocs.io/en/latest/ble.html)
+### Song challenge scoring
 
-### Timing and state
+Each dance cue specifies a time in milliseconds from song start and one or two pads. A fresh press at or after the cue time and within 1,000 ms counts toward that cue. For a two-pad cue, both pads must be pressed in the same window in either order. A completed cue earns one point. When windows overlap, a pad press goes to the earliest eligible cue that still needs that pad. Already-held pads require a fresh press. The LEDs show the outstanding pads for the earliest eligible cue. The display tops out at 99.
 
-- Scan the 13 active-high inputs independently on a nominal 1 ms cadence. Start with the 20 ms stable-state debounce used in the bench sketch and tune it against recorded bounce and fast steps. Time-stamp raw and accepted changes in the diagnostic build.
-- Pass each debounced transition and full held-input mask to the local game. The game, LED refresh, display transmission, audio buffering, BLE, and logs must leave the scan cadence intact. Keep the Charlieplex outputs high impedance between drive pairs, and move the U2 pulse train out of the scan loop using a timed peripheral such as PIO.
-- Keep the latest snapshot available for GATT reads. Queue changed snapshots in order for subscribed clients so a short tap can send both edges. On overflow, count the loss, discard pending history, and send the latest state. Drop old notification work on disconnect. Keep scanning when the browser is offline.
-- Use MIDI and onboard LittleFS as the starting point for custom songs. The original Pico W has 2 MB of onboard flash shared with firmware. Size the filesystem after measuring the BLE and audio build, the asset library, and the space required to stage a replacement. Start with 24 kHz mono as a bench target and choose the synthesizer and polyphony after measuring load.
-- Start with a versioned routine file paired to each MIDI file. Express cues as audio-relative times and logical pad IDs B1–B9, with grouped cues for simultaneous steps. Define gameplay rules and scoring when the game design is ready. Validate content size and format before activation and check that transfers leave input scanning and audio responsive. [Raspberry Pi Pico W specifications](https://www.raspberrypi.com/documentation/microcontrollers/pico-series.html)
+### Simon timings
 
-## Proposed Bluetooth interface
+| Difficulty | Pad lit per demonstration | Time to reproduce each pad |
+| --- | ---: | ---: |
+| 01 Easy | 650 ms | 2,500 ms |
+| 02 Medium | 450 ms | 1,700 ms |
+| 03 Hard | 280 ms | 1,000 ms |
 
-The Pico W acts as a BLE peripheral and the browser acts as the central. The first service exposes read-only live input state. Configuration, content transfer, and any OS gamepad support each need their own interface decisions.
+### Freeplay notes and instruments
+
+| Player view | Left | Center | Right |
+| --- | --- | --- | --- |
+| Top | Ti (B4) | Do (C5) | Re (D5) |
+| Middle | Fa (F4) | Sol (G4) | La (A4) |
+| Bottom | Do (C4) | Re (D4) | Mi (E4) |
+
+The instrument submenu shows 01 Piano (MIDI program 0), 02 Music Box (10), 03 Organ (19), and 04 Saw Lead (81). The Pico produces four lightweight synthesized voices for these groups. Instrument names describe MIDI program selections. The build uses waveform synthesis through the MAX98357A.
+
+## DanceMat Studio
+
+The page has a browser library on the left, a device library on the right, and a full-width sequencer beneath them. Choose **New blank track** to start a song with an empty piano roll and dance lane. Blank tracks can be saved in the browser library. Add at least one note before uploading to the mat.
+
+The browser starts with short arrangements of *Let It Go*, *Do You Want to Build a Snowman?*, and *Show Yourself* when you have no saved library. Each has a one-pad dance chart that steps out from the center and back. The Snowman arrangement appears as *Build a Snowman* to fit the mat’s title limit. To add the arrangements to a saved library, open the [starter library JSON](web/starter-library.json) with **Load library**.
+
+The piano roll supports chords and overlapping parts. Move a note in time and pitch by dragging it, or drag its right edge to resize it. The dance lane shows the active pads of each step as a 3 × 3 grid. Drag a grid to move the whole step, then use the selected step’s pad buttons to change its one or two active pads. Double-click empty space to add an event and use the Snap control to align edits.
+
+Use the zoom buttons or Ctrl+wheel to zoom in time. Pan with the range slider, by dragging empty space, or with Shift+wheel. Scroll over the piano roll or use the pitch arrows to reach higher or lower notes. Click the time ruler to set the preview start. Selected events can also be edited through their property fields or moved with the arrow keys.
+
+A **program** is a General MIDI instrument preset. Select a note and change its **Instrument (program)**, MIDI channel, or velocity. Programs are stored as numbers 0–127. For example, 0 is Acoustic Grand Piano and 40 is Violin. Auto assigns available channels for MIDI export. Channel 10 selects percussion in Studio, on the mat, and in MIDI export. [MIDI Association General MIDI reference](https://midi.org/general-midi-level-1)
+
+Export the notes as a MIDI file, or save the browser library as JSON to preserve both tracks and their edits. Loading a JSON library merges its songs and skips exact copies.
+
+Select a song and use **Move up**, **Move down**, or **Remove** in its library. Browser changes are saved locally. Device changes require updated firmware and apply to the Pico’s Mode 1 track numbers. Removing a song affects only the library you selected. An empty device library displays track 00 in Mode 1.
+
+Serve [the web folder](web) from the repo root. Open [the local studio](http://localhost:8000/) in desktop Chrome or Edge.
+
+```powershell
+python -m http.server 8000 --bind localhost --directory web
+```
+
+- **USB.** Use a data cable and close Arduino Serial Monitor or any other application holding the Pico’s COM port. Leave the mat in standby, at the main menu, or in mode **4**. Click **Connect USB** and choose the Pico’s serial port. Entering a game ends the USB session and cancels any uncommitted upload. [Chrome Web Serial guide](https://developer.chrome.com/docs/capabilities/serial)
+- **Bluetooth.** On a Pico W, select mode **4**, tap Start, click **Connect Bluetooth**, and choose **Mat**. [Chrome Web Bluetooth guide](https://developer.chrome.com/docs/capabilities/bluetooth)
+
+Select a song and use **Upload** or **Download**. Upload appends a new numbered slot on the device. Download copies a song and its dance cues to the browser library. **Try demo mat** exercises the workflow within the browser tab.
+
+The editor imports Standard MIDI Files of format 0 or 1 with tick-based timing. It converts tempo-aware note timings to milliseconds and retains pitch, duration, velocity, channel, and the program active at each note-on. Export writes a normalized type-0 file and allocates separate channels when overlapping programs or repeated pitches need independent voices. MIDI controllers, pitch bend, and system messages are outside the editable note model.
+
+Studio and the mat use the same 24 kHz synthesized patches for all 128 programs, a shared percussion bank, and the same 12-voice limit. Velocity controls each note's level. If more than 12 notes overlap, the new note replaces the voice with the least time left. The patches approximate General MIDI instrument families. The MIDI exporter can send the same arrangement to a General MIDI synthesizer.
+
+USB and Bluetooth transfers carry note timing, duration, pitch, program, velocity, channel, and dance cues. Studio can download songs from earlier firmware and prompts for the MIDI parity firmware before uploading. Updated firmware plays existing `DM01` songs with velocity 85 and automatic channel selection. Upload accepts up to 8 KiB per compiled song, 19 UTF-8 bytes for the title, and 99 tracks. The device starts with *Glacier Steps*, which you can move or remove like other tracks.
+
+For songs over 8 KiB, **Upload** opens a confirmation showing the percentage of original duration lost, the shortened duration, and the number of affected notes and dance steps. **Crop and upload** sends a copy of the longest playable beginning that fits. Notes starting together stay together, sustained notes crossing the cut are shortened, and retained dance steps keep their full one-second response window.
+
+## Build the firmware
+
+The sketch lives at [firmware/DanceMatMod/DanceMatMod.ino](firmware/DanceMatMod/DanceMatMod.ino). Build for the original RP2040-based **Raspberry Pi Pico W** target with Arduino-Pico **6.5.0**. This UF2 also runs on the original Pico with USB song transfer. Set **IP/BT Stack** to **IPv4 + Bluetooth** and **Flash Size** to **2MB (Sketch: 1MB, FS: 1MB)**. Keep that flash split for subsequent builds to preserve the song area. First boot initializes LittleFS on an erased partition. If existing storage fails to mount, the mat keeps the built-in song available and disables uploads. Use USB BOOTSEL to install the compiled UF2 when there is no Arduino upload port.
+
+```powershell
+arduino-cli compile --fqbn 'rp2040:rp2040:rpipicow:ipbtstack=ipv4btcble,flash=2097152_1048576' firmware/DanceMatMod
+```
+
+The sketch scans inputs with 20 ms debounce, refreshes the Charlieplexed LEDs, and clocks U2 frames with PIO. I²S drives the MAX98357A at 24 kHz. The song scheduler starts audio notes and dance cues against the same elapsed clock. Verify audio and cue latency on the mat before release. [Arduino-Pico BLE](https://arduino-pico.readthedocs.io/en/latest/ble.html) · [Arduino-Pico I²S](https://arduino-pico.readthedocs.io/en/latest/i2s.html)
+
+The shared sound bank is generated with `python tools/generate-soundbank.py`. Commit the generated firmware header and browser assets together when changing the patches.
+
+## Bluetooth interface
+
+The Pico advertises the mat service in mode 4. DanceMat Studio connects as a GATT central with a device chooser. Leaving mode 4 stops advertising, closes the link, and clears any unfinished upload. Song writes have no pairing requirement in this prototype. Enter mode 4 when you want to make the library available to nearby clients.
+
+The radio starts in the background while the mat boots. If the radio is absent or fails to start, mode 4 shows a steady `98` in the right digits until a USB connection is made. For bench diagnostics, disconnect Studio and send `?` over Pico USB serial at 115200 baud to read the controller, advertising, and connection states.
 
 | GATT object | UUID | Behavior |
 | --- | --- | --- |
-| Mat service | `e2aa0b06-024e-4958-a337-ed4fe7dbfe63` | Include the UUID in the advertisement for device filtering |
-| Input state | `ad55f6d9-97ba-4f23-9f9b-8a15061c1f1f` | Read the current snapshot and notify on debounced changes |
+| Mat service | `e2aa0b06-024e-4958-a337-ed4fe7dbfe63` | Advertised in mode 4 |
+| Input state | `ad55f6d9-97ba-4f23-9f9b-8a15061c1f1f` | Read and notify |
+| Transfer command | `c81ea49c-227d-460e-8cc9-2339431d8295` | Write with response |
+| Transfer reply | `debf0f94-aa87-4134-be75-382391d32cd6` | Read |
 
-Each value is four bytes. The [input map](hardware.md#input-map) defines the bits for this mat.
+The input characteristic remains a four-byte snapshot: version `01`, an 8-bit sequence number, and a little-endian 16-bit pressed mask. The [input map](hardware.md#input-map) assigns bits 0–12. The sequence increments on each debounced change and wraps after 255. A read returns the current mask. `01 2A 05 00` represents B1 and B3 held together.
 
-| Byte offset | Field | Meaning |
-| --- | --- | --- |
-| 0 | Version | `0x01` |
-| 1 | Sequence | Starts at zero on boot, advances once per changed snapshot, and wraps after 255 |
-| 2–3 | Pressed mask | Unsigned 16-bit little-endian. Set bits are held inputs. Bits 13–15 are reserved and zero. |
+Transfer commands are at most 20 bytes, starting with an 8-bit request token and an opcode. Replies echo the token and return a status of 0 for success, 1 for an invalid request or invalid song, or 2 for unavailable storage. The browser sends one command at a time and waits for the matching reply. Integers wider than a byte are little-endian.
 
-`01 29 01 00` means B1 is held. `01 2A 05 00` adds B3. `01 2B 04 00` releases B1, and `01 2C 00 00` releases B3. `01 2D 00 10` means Power is held.
+| Op | Command payload | Reply payload on success |
+| ---: | --- | --- |
+| 1 | None | Protocol version, slot count, capability flags. Bit 0 is writable storage, bit 1 is move/remove support. |
+| 2 | Slot, 16-bit offset | 16-bit file length and up to 16 bytes |
+| 3 | 16-bit upload length | None. Starts staging. |
+| 4 | 16-bit offset, up to 16 data bytes | None. Chunks must arrive in order. |
+| 5 | None | Newly assigned slot after validation and publication |
+| 6 | None | None. Clears staging. |
+| 8 | Source slot, destination slot | None. Intervening songs shift to fill the new order. |
+| 9 | Slot | None. Subsequent songs move up one slot. |
 
-## Companion page
+A compiled song starts with `DM02`, a zero-padded 20-byte title field, and 16-bit note and cue counts. Each note contains a 32-bit start time in milliseconds, a 16-bit duration in milliseconds, a MIDI pitch byte, a program byte, a velocity byte (1–127), and a channel byte (0–15 or 255 for Auto). Each cue contains a 32-bit start time and a 16-bit pad mask using B1–B9 bits. Records are sorted by time and cue times are unique. Transfer protocol 2 identifies compatible firmware. The older `DM01` notes end at the program byte. Uploads stage in RAM. The mat writes each validated upload to LittleFS before publishing an updated song order by renaming the catalog. The catalog first adopts existing numbered files in their current order. Removal updates the catalog before reclaiming the song file.
 
-Plan a single static `web/index.html` with a player-facing 3 × 3 input grid and separate Start, VOL−, VOL+, and Power indicators. Serve it over HTTPS or use localhost during development. Use desktop Chrome with a BLE adapter as the initial test target and show an unavailable state when Web Bluetooth is missing. [Chrome Web Bluetooth guide](https://developer.chrome.com/docs/capabilities/bluetooth) · [MDN browser compatibility](https://developer.mozilla.org/en-US/docs/Web/API/Web_Bluetooth_API#browser_compatibility)
+## USB serial interface
 
-1. **Connect.** From a user click, open the device chooser filtered by the mat service UUID. Connect to GATT and discover the state characteristic. Report cancellation, blocked access, and connection failures.
-2. **Synchronize.** Register the state listener, enable notifications, and read the initial snapshot so already-held inputs appear. Use one decoder for reads and notifications. De-duplicate identical snapshots because some reads also fire a value-change event. During synchronization, use the sequence to avoid replacing newer state with an older packet.
-3. **Show live inputs.** Reject incorrect lengths, unsupported versions, and nonzero reserved bits. Update all indicators from the full mask. Show the last packet and flag sequence gaps, treating 255 → 0 as consecutive. An 8-bit counter can detect typical drops but cannot measure loss across a full wrap. Re-read the current mask if ordering becomes ambiguous.
-4. **Disconnect or reconnect.** Clear held indicators and show the offline state. Remove old event handlers, ignore results from the old connection, and repeat discovery and synchronization on reconnect. [Web Bluetooth characteristic events](https://bluetooth.spec.whatwg.org/#event-types)
+Studio uses the Pico’s USB serial port at 115200 baud, 8 data bits, no parity, and one stop bit. Requests start with `A5` and replies start with `5A`. The next byte is the payload length (2–20), followed by the same token, opcode or status, and data used for Bluetooth. Command 1 opens the USB transfer session and command 7 closes it. Status 3 means the mat is busy playing, and status 4 means a Bluetooth session already owns the library. When the mat leaves an idle screen, it ends the USB session and sends an unsolicited status 3 with token 0. Closing the USB port or unplugging it clears any uncommitted upload.
 
-## Acceptance checks
+## Bench verification before release
 
-| Exercise | Expected result |
-| --- | --- |
-| Tap each of the 13 inputs, then hold and release it | One press and one release per input, with its correct label and bit |
-| Hold two or more pads and release them separately | Each held input remains set until its own release |
-| Connect with a pad held, then disconnect while held and release offline | Initial state shows the held pad. Reconnect shows the current state and attaches one listener. |
-| Exercise each LED and send display frame `0x0102` | Each LED matches its physical position. The display shows mode 1 and score 2. |
-| Feed short packets, an unknown version, duplicate snapshots, a gap, and sequence rollover | The page rejects invalid packets, ignores duplicates, flags the gap, and accepts normal rollover. |
-| Run fast steps with the display, BLE, and audio active | Record scan timing, dropped transitions, queue overruns, notification latency, and audio underruns before choosing release limits. |
-| Restart during a staged upload after content transfer is implemented | The previous song and routine still load. Successful uploads play after reboot with the browser disconnected. |
+- Check power-on and shutdown animations and both jingles. Confirm U2 binary versus BCD for scores above 9 and that score byte `0xFF` blanks only the right field. The current implementation uses binary values and the prototype `0xF000` standby frame.
+- Confirm all nine pad/LED pairs and MIDI notes. Run Song Challenges through one-pad, two-pad and overlapping cues, then exercise Simon at each difficulty.
+- Confirm the volume ceiling and speaker rating. Exercise Bluetooth advertising, reconnect, upload, and download with the physical mat. Disconnect during an upload and check that the prior library survives, then verify playback after a power cycle.
+- On the original Pico, exercise USB library discovery, download, upload, and reconnect. Close the port during an upload and check that the incomplete song is absent.
+- Measure pad, LED, display, and audio timing on the assembled mat. Qualify the battery supply and standby current.

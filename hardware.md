@@ -6,7 +6,7 @@ Pico pin numbers are **physical header positions**, viewed from above with the P
 
 ## Input map
 
-The bench sketch uses independent active-high inputs with internal pull-downs. An open contact reads low, and a press connects the input to the board's 3.3 V switch rail. The [BLE state mask](README.md#proposed-bluetooth-interface) uses the bits below. The physical grid labels are the working row-major map from the player's view. Verify each pad-to-indicator pairing before freezing the layout.
+The bench sketch uses independent active-high inputs with internal pull-downs. An open contact reads low, and a press connects the input to the board's 3.3 V switch rail. The [BLE state mask](README.md#bluetooth-interface) uses the bits below. The physical grid labels are the working row-major map from the player's view. Verify each pad-to-indicator pairing before freezing the layout.
 
 | Mat PCB signal | Player position or function | Former U1 pin | Pico GPIO | Pico pin | BLE bit |
 | --- | --- | ---: | --- | ---: | ---: |
