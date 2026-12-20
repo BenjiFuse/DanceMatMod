@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0e1733">
+  <title>DanceMat Studio</title>
+  <link rel="stylesheet" href="studio.css">
+  <script type="module" src="studio.mjs"></script>
+</head>
+<body>
+  <header class="hero">
+    <div class="shell hero-inner">
+      <div>
+        <a class="brand" href="./" aria-label="DanceMat Studio home"><span class="crystal" aria-hidden="true"></span> DanceMat<span>Mod</span></a>
+        <h1>DanceMat Studio</h1>
+        <p>Arrange your songs and dance cues, then send them to your mat.</p>
+      </div>
+      <div class="connection">
+        <div class="connection-line"><span class="light" id="connection-light"></span><strong id="connection">Mat disconnected</strong></div>
+        <p id="connection-help">Plug in USB, or select mode 4 for Bluetooth.</p>
+        <div class="actions">
+          <button class="primary" id="connect-usb">Connect USB</button>
+          <button class="secondary" id="connect">Connect Bluetooth</button>
+          <button class="primary" id="disconnect" hidden>Disconnect</button>
+          <button class="secondary subtle" id="preview-device">Try demo mat</button>
+        </div>
+      </div>
+    </div>
+  </header>
+  <main class="shell">
+    <div class="libraries">
+      <section class="pane" aria-labelledby="browser-heading">
+        <div class="pane-heading">
+          <div><h2 id="browser-heading">Browser library</h2><p id="browser-count"></p></div>
+          <div class="actions library-create">
+            <button class="secondary" id="new-track">+ New blank track</button>
+            <button class="secondary" id="import-midi">Import MIDI</button>
+          </div>
+        </div>
+        <div class="song-list" id="browser-list"></div>
+        <div class="pane-footer actions library-order" role="group" aria-label="Manage browser songs">
+          <button class="secondary" id="browser-up" disabled>Move up</button>
+          <button class="secondary" id="browser-down" disabled>Move down</button>
+          <button class="secondary" id="browser-remove" disabled>Remove</button>
+        </div>
+        <div class="pane-footer actions">
+          <button class="secondary" id="load-library">Load library</button>
+          <button class="secondary" id="save-library">Save library</button>
+        </div>
+      </section>
+      <div class="transfer" aria-label="Song transfers">
+        <button class="secondary" id="upload" disabled><span class="direction" aria-hidden="true">→</span><span>Upload</span></button>
+        <button class="secondary" id="download" disabled><span class="direction" aria-hidden="true">←</span><span>Download</span></button>
+      </div>
+      <section class="pane" aria-labelledby="device-heading">
+        <div class="pane-heading">
+          <div><h2 id="device-heading">Device library</h2><p id="device-count">Offline</p></div>
+          <button class="secondary" id="refresh" disabled>Refresh</button>
+        </div>
+        <div class="song-list" id="device-list">
+          <div class="empty"><span aria-hidden="true">⌁</span><strong>Your mat is offline</strong><p>Connect to view the songs stored on your device.</p></div>
+        </div>
+        <div class="pane-footer actions library-order" role="group" aria-label="Manage device songs">
+          <button class="secondary" id="device-up" disabled>Move up</button>
+          <button class="secondary" id="device-down" disabled>Move down</button>
+          <button class="secondary" id="device-remove" disabled>Remove</button>
+        </div>
+        <div class="pane-footer"><span id="device-detail">Select a device song to download it.</span></div>
+      </section>
+    </div>
+    <p class="status" id="status" role="status"></p>
+    <section class="pane editor" aria-labelledby="editor-heading">
+      <div class="pane-heading">
+        <div><h2 id="editor-heading">Track editor</h2><p id="editor-caption">Select a browser song to edit its tracks.</p></div>
+        <div class="actions">
+          <button class="secondary" id="export-midi">Export MIDI</button>
+          <button class="primary" id="play">▶ Preview audio</button>
+        </div>
+      </div>
+      <div id="editor-body">
+        <label class="title-field">Song title <input id="title" spellcheck="false" maxlength="19"></label>
+        <section class="sequencer" id="sequencer" aria-label="MIDI and dance sequencer">
+          <div class="sequence-tools">
+            <div class="actions">
+              <button class="secondary" id="add-note">+ Note</button>
+              <button class="secondary" id="add-cue">+ Step</button>
+              <label class="seq-field">Snap
+                <select id="seq-snap">
+                  <option value="0">Off</option><option value="50">50 ms</option>
+                  <option value="100" selected>100 ms</option><option value="125">125 ms</option>
+                  <option value="250">250 ms</option><option value="500">500 ms</option>
+                </select>
+              </label>
+            </div>
+            <div class="actions" aria-label="Sequencer view">
+              <button class="secondary seq-icon" id="seq-pitch-down" title="Lower pitches" aria-label="Pan to lower pitches">↓</button>
+              <button class="secondary seq-icon" id="seq-pitch-up" title="Higher pitches" aria-label="Pan to higher pitches">↑</button>
+              <button class="secondary seq-icon" id="seq-zoom-out" aria-label="Zoom out">−</button>
+              <output id="seq-zoom" aria-label="Zoom">100%</output>
+              <button class="secondary seq-icon" id="seq-zoom-in" aria-label="Zoom in">+</button>
+              <button class="secondary" id="seq-fit">Fit</button>
+            </div>
+          </div>
+          <div class="sequence-sheet">
+            <div class="seq-axis-label">Time</div>
+            <div id="seq-ruler" class="seq-ruler" data-seq-area="time" aria-label="Time ruler, in seconds"></div>
+            <div id="seq-keys" class="seq-keys" aria-hidden="true"></div>
+            <div id="seq-roll" class="seq-roll" data-seq-area="note" tabindex="0" aria-label="Piano roll"></div>
+            <div class="seq-axis-label seq-dance-label">Dance</div>
+            <div id="seq-dance" class="seq-dance" data-seq-area="cue" tabindex="0" aria-label="Dance steps"></div>
+          </div>
+          <div class="sequence-nav">
+            <label for="seq-pan">Pan</label><input id="seq-pan" type="range" min="0" max="0" value="0">
+            <output id="seq-range"></output>
+          </div>
+        </section>
+        <section id="seq-inspector" class="sequence-inspector" aria-label="Event properties"></section>
+        <p class="sequence-help">Double-click to add an event. Drag notes to move or transpose them, and drag their right edge to resize. Drag empty space to pan.</p>
+      </div>
+    </section>
+    <input type="file" id="midi-file" accept=".mid,.midi,audio/midi" hidden>
+    <input type="file" id="library-file" accept=".json,application/json" hidden>
+  </main>
+  <dialog class="crop-dialog" id="crop-dialog" aria-labelledby="crop-heading" aria-describedby="crop-summary crop-description">
+    <form method="dialog">
+      <h2 id="crop-heading">This song is too large for the mat</h2>
+      <p id="crop-description">Upload a cropped copy that fits the mat’s 8 KiB limit.</p>
+      <p class="crop-summary"><strong id="crop-summary"></strong></p>
+      <dl class="crop-details">
+        <div><dt>Duration</dt><dd id="crop-duration"></dd></div>
+        <div><dt>MIDI notes</dt><dd id="crop-notes"></dd></div>
+        <div><dt>Dance steps</dt><dd id="crop-cues"></dd></div>
+      </dl>
+      <div class="actions crop-actions">
+        <button class="secondary" value="cancel" autofocus>Cancel</button>
+        <button class="primary" value="crop">Crop and upload</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
