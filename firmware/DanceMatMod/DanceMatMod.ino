@@ -1,13 +1,17 @@
 #include <Arduino.h>
 #include <I2S.h>
 #include <hardware/clocks.h>
+#include <hardware/gpio.h>
 #include <hardware/pio.h>
+#include <hardware/timer.h>
 #include "Game.h"
 #include "Library.h"
+#include "Speech.h"
 #include "Synth.h"
 
 namespace {
 constexpr uint8_t DisplayPin = 17, BclkPin = 18, DataPin = 20;
+constexpr uint8_t ButtonCount = 13;
 constexpr uint8_t LedPins[] = {13, 14, 15, 16};
 constexpr uint8_t Anode[] = {0, 0, 0, 1, 1, 1, 2, 2, 2};
 constexpr uint8_t Cathode[] = {3, 2, 1, 3, 2, 0, 3, 1, 0};
@@ -97,12 +101,17 @@ public:
         synth.pad(index, dance::Pitch[index], program, pressed);
     }
 
-    void mute() { synth.mute(); }
+    void announce(dance::Prompt prompt, uint8_t track) { speech.play(prompt, track); }
+
+    void mute() {
+        synth.mute();
+        speech.stop();
+    }
 
     void tick(int amplitude) {
         const int samples = min(32, bus.availableForWrite() / 4);
         for (int i = 0; i < samples; ++i) {
-            const int16_t sample = synth.sample(amplitude);
+            const int16_t sample = speech.active() ? speech.sample(amplitude) : synth.sample(amplitude);
             bus.write16(sample, sample);
         }
     }
@@ -110,6 +119,7 @@ public:
 private:
     I2S bus{OUTPUT};
     sound::Synth synth;
+    sound::Speech speech;
 };
 
 class Board : public dance::Hardware {
@@ -119,6 +129,7 @@ public:
         audio.note(pitch, program, duration, velocity, channel);
     }
     void pad(uint8_t index, uint8_t program, bool down) override { audio.pad(index, program, down); }
+    void announce(dance::Prompt prompt, uint8_t track) override { audio.announce(prompt, track); }
     void mute() override { audio.mute(); }
     uint8_t songs() const override { return library.count; }
     bool load(uint8_t slot, song::View& view) override {
@@ -126,10 +137,27 @@ public:
     }
     void bluetooth(bool enabled) override { link.setActive(enabled); }
 
+    void beginButtons() {
+        for (uint8_t pin = 0; pin < ButtonCount; ++pin) pinMode(pin, INPUT_PULLDOWN);
+#if PICO_RP2350
+        if (gateButtonInputs) setButtonInputsEnabled(false);
+#endif
+    }
+
     uint16_t scan(uint32_t now) {
-        for (uint8_t i = 0; i < 13; ++i) {
-            const bool value = digitalRead(i);
+#if PICO_RP2350
+        if (gateButtonInputs) {
+            setButtonInputsEnabled(true);
+            busy_wait_us_32(1); // Let the input synchronizers see the enabled pads.
+        }
+#endif
+        const uint32_t sampled = gpio_get_all();
+#if PICO_RP2350
+        if (gateButtonInputs) setButtonInputsEnabled(false);
+#endif
+        for (uint8_t i = 0; i < ButtonCount; ++i) {
             const uint16_t bit = 1u << i;
+            const bool value = sampled & bit;
             if (value != bool(raw & bit)) {
                 raw ^= bit;
                 changed[i] = now;
@@ -162,8 +190,16 @@ public:
     Display display;
 
 private:
+#if PICO_RP2350
+    // RP2350-E9: A2 pads can read high after release if their input buffers stay enabled.
+    const bool gateButtonInputs = rp2350_chip_version() == 2;
+
+    static void setButtonInputsEnabled(bool enabled) {
+        for (uint8_t pin = 0; pin < ButtonCount; ++pin) gpio_set_input_enabled(pin, enabled);
+    }
+#endif
     uint8_t track[song::Limit] = {};
-    uint32_t changed[13] = {}, lastLed = 0;
+    uint32_t changed[ButtonCount] = {}, lastLed = 0;
     uint16_t stable = 0, raw = 0, priorLeds = 0;
     uint8_t led = 0;
 };
@@ -176,7 +212,7 @@ uint32_t lastScan = 0;
 void setup() {
     Serial.begin(115200);
     board.link.begin();
-    for (uint8_t i = 0; i < 13; ++i) pinMode(i, INPUT_PULLDOWN);
+    board.beginButtons();
     for (uint8_t pin : LedPins) pinMode(pin, INPUT);
     board.display.begin();
     board.library.begin();

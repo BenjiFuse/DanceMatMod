@@ -12,6 +12,12 @@ constexpr uint16_t Power = 1u << 12;
 constexpr uint8_t Pitch[] = {71, 72, 74, 65, 67, 69, 60, 62, 64};
 constexpr uint8_t Programs[] = {0, 10, 19, 81};
 
+enum class Prompt : uint8_t {
+    SongChallenges, SimonSays, Freeplay, SongTransfer,
+    Easy, Medium, Hard, Piano, MusicBox, Organ, SawLead, Track, NoSongs,
+    Zero, One, Two, Three, Four, Five, Six, Seven, Eight, Nine, Count
+};
+
 struct Output {
     uint8_t mode = 1;
     int16_t digits = 0;
@@ -23,6 +29,7 @@ struct Hardware {
     virtual void note(uint8_t pitch, uint8_t program, uint16_t duration,
         uint8_t velocity = song::DefaultVelocity, uint8_t channel = song::AutoChannel) = 0;
     virtual void pad(uint8_t index, uint8_t program, bool down) = 0;
+    virtual void announce(Prompt prompt, uint8_t track = 0) = 0;
     virtual void mute() = 0;
     virtual uint8_t songs() const = 0;
     virtual bool load(uint8_t slot, song::View& view) = 0;
@@ -47,18 +54,19 @@ public:
             return;
         }
         if (state != State::Off) {
-            if ((down & VolumeDown) && volume > 1000) volume -= 1000;
-            if ((down & VolumeUp) && volume < 8000) volume += 1000;
+            if ((down & VolumeDown) && volume > VolumeStep) volume -= VolumeStep;
+            if ((down & VolumeUp) && volume < MaxVolume) volume += VolumeStep;
         }
         if (down & Start) {
             startAt = now;
             startPending = state != State::Off && state != State::Boot && state != State::Shutdown;
+            startConfirmsSelection = state == State::Menu || state == State::Select;
         }
         if (startPending && ((held | up) & Start) && now - startAt >= StartHoldMs) {
             goMenu(now);
             return;
         }
-        const bool confirm = (up & Start) && startPending;
+        const bool confirm = (up & Start) && startPending && startConfirmsSelection;
         if (up & Start) startPending = false;
         const int step = bool(down & Right) - bool(down & Left);
 
@@ -69,44 +77,46 @@ public:
         case State::Shutdown:
             powerAnimation(now);
             break;
-        case State::Menu:
-            mode = cycle(mode, step, 4);
+        case State::Menu: {
+            const auto next = cycle(mode, step, 4);
+            if (mode != next) {
+                mode = next;
+                announceMode();
+            }
             if (confirm) enter(now);
             break;
+        }
         case State::Select: {
             const int choices = mode == 1 ? io.songs() : mode == 2 ? 3 : 4;
-            selection = choices ? cycle(selection, step, choices) : 0;
+            const uint8_t next = !choices ? 0 : !selection ? 1 : cycle(selection, step, choices);
+            if (selection != next) {
+                selection = next;
+                announceSelection();
+            }
             if (confirm && selection) launch(now);
             break;
         }
         case State::Song:
-            if (confirm) goMenu(now);
-            else playSong(now, down & song::Pads);
+            playSong(now, down & song::Pads);
             break;
         case State::Result:
-            if (confirm) goMenu(now);
-            else if (now - started >= (mode == 1 ? 3000u : 1000u)) state = State::Select;
+            if (now - started >= (mode == 1 ? 3000u : 1000u)) {
+                state = State::Select;
+                announceSelection();
+            }
             break;
         case State::Simon:
-            if (confirm) goMenu(now);
-            else playSimon(now, down & song::Pads);
+            playSimon(now, down & song::Pads);
             break;
         case State::Free:
-            if (confirm) {
-                goMenu(now);
-                break;
-            }
             for (uint8_t i = 0; i < 9; ++i) {
                 if ((down | up) & (1u << i)) io.pad(i, Programs[selection - 1], held & (1u << i));
             }
             break;
         case State::Bluetooth:
-            if (confirm) goMenu(now);
-            else {
-                linked = connected;
-                percent = progress;
-                bluetoothFailed = radioFailed;
-            }
+            linked = connected;
+            percent = progress;
+            bluetoothFailed = radioFailed;
             break;
         }
     }
@@ -117,8 +127,12 @@ public:
         case State::Off: return {mode, 0, 0, true};
         case State::Boot:
         case State::Shutdown: return {mode, int16_t(((elapsed / 125) % 10) * 11), 0, false};
-        case State::Menu: return {mode, int16_t(elapsed % MenuCycleMs < MenuLitMs ? 0 : -1), 0, false};
-        case State::Select: return {mode, selection, 0, false};
+        case State::Menu: {
+            const bool hasFirstChoice = mode < 4 && (mode != 1 || io.songs());
+            const bool showPreview = hasFirstChoice && elapsed % MenuCycleMs < MenuLitMs;
+            return {mode, int16_t(showPreview ? 1 : -1), 0, false};
+        }
+        case State::Select: return {mode, int16_t(selection ? selection : -1), 0, false};
         case State::Free: return {mode, selection, uint16_t(lastHeld & song::Pads), false};
         case State::Song: return {mode, score, target, false};
         case State::Result:
@@ -135,7 +149,9 @@ public:
         return state == State::Off || state == State::Menu || state == State::Bluetooth;
     }
 
-    int volume = 2000;
+    static constexpr int VolumeStep = 1500;
+    static constexpr int MaxVolume = VolumeStep * 8;
+    int volume = VolumeStep * 2;
 
 private:
     static constexpr uint32_t StartHoldMs = 1000;
@@ -150,6 +166,7 @@ private:
     uint32_t started = 0;
     uint32_t startAt = 0;
     bool startPending = false;
+    bool startConfirmsSelection = false;
     bool linked = false;
     bool bluetoothFailed = false;
     uint8_t percent = 0;
@@ -181,6 +198,21 @@ private:
         leave();
         started = now;
         state = State::Menu;
+        announceMode();
+    }
+
+    void announceMode() {
+        constexpr Prompt prompts[] = {Prompt::SongChallenges, Prompt::SimonSays,
+                                      Prompt::Freeplay, Prompt::SongTransfer};
+        io.announce(prompts[mode - 1]);
+    }
+
+    void announceSelection() {
+        constexpr Prompt levels[] = {Prompt::Easy, Prompt::Medium, Prompt::Hard};
+        constexpr Prompt instruments[] = {Prompt::Piano, Prompt::MusicBox, Prompt::Organ, Prompt::SawLead};
+        if (mode == 1) io.announce(selection ? Prompt::Track : Prompt::NoSongs, selection);
+        else if (mode == 2) io.announce(levels[selection - 1]);
+        else io.announce(instruments[selection - 1]);
     }
 
     void enter(uint32_t now) {
@@ -194,6 +226,7 @@ private:
             io.bluetooth(true);
         } else {
             state = State::Select;
+            announceSelection();
         }
     }
 
@@ -218,6 +251,7 @@ private:
         started = now;
         if (mode == 1) {
             if (!io.load(selection, track)) return;
+            io.mute();
             nextNote = 0;
             firstCue = 0;
             memset(hits, 0, sizeof hits);
@@ -233,11 +267,13 @@ private:
             }
             state = State::Song;
         } else if (mode == 2) {
+            io.mute();
             randomState ^= now;
             simonLength = 0;
             appendSimon(now);
             state = State::Simon;
         } else {
+            io.mute();
             state = State::Free;
             for (uint8_t i = 0; i < 9; ++i) {
                 io.pad(i, Programs[selection - 1], lastHeld & (1u << i));

@@ -9,9 +9,10 @@ DanceMatMod is a standalone dance game for a Raspberry Pi Pico retrofit. The ori
 ## Controls
 
 - **Power** starts or shuts down the game. Both transitions play a short, original MIDI-note jingle and cycle the display for 1.5 seconds. A full start always opens the main menu at mode 1. The Pico uses software standby so the existing button can wake it while power is available.
-- **Middle-left and middle-right** cycle choices and wrap at either end. The left digit shows the selected mode. On the main menu, the right digits show `00` and briefly go blank every two seconds. In a mode, they show the current track, difficulty, instrument, score, or Bluetooth status.
-- **Tap Start** to enter a mode or confirm a submenu choice. In an active game, a tap returns to the main menu. **Hold Start for one second** to return to the menu from a submenu or active mode without confirming its selection.
-- **VOL− and VOL+** adjust the PCM amplitude in steps of 1,000 from 1,000 through 8,000 while the game is on. The bench build starts at 2,000. Confirm the speaker limit before exercising the maximum repeatedly.
+- **Middle-left and middle-right** cycle choices and wrap at either end. The left digit shows the selected mode. The main menu blinks `01` when a mode has a numbered first choice. In a mode, the right digits show the current track, difficulty, instrument, score, or Bluetooth status.
+- **Tap Start** to enter a mode or confirm a submenu choice. **Hold Start for one second** to return to the main menu from a submenu, game, or song transfer.
+- **VOL− and VOL+** adjust the PCM amplitude in steps of 1,500 from 1,500 through 12,000 while the game is on. The mat starts at 3,000. Confirm the speaker limit before exercising the maximum repeatedly.
+- The mat speaks the mode name, track number, difficulty, or instrument as you browse. A new selection interrupts the previous announcement.
 
 ## Game modes
 
@@ -58,7 +59,7 @@ A **program** is a General MIDI instrument preset. Select a note and change its 
 
 Export the notes as a MIDI file, or save the browser library as JSON to preserve both tracks and their edits. Loading a JSON library merges its songs and skips exact copies.
 
-Select a song and use **Move up**, **Move down**, or **Remove** in its library. Browser changes are saved locally. Device changes require updated firmware and apply to the Pico’s Mode 1 track numbers. Removing a song affects only the library you selected. An empty device library displays track 00 in Mode 1.
+Select a song and use **Move up**, **Move down**, or **Remove** in its library. Browser changes are saved locally. Device changes require updated firmware and apply to the Pico’s Mode 1 track numbers. Removing a song affects only the library you selected. An empty device library leaves the track field blank in Mode 1.
 
 Serve [the web folder](web) from the repo root. Open [the local studio](http://localhost:8000/) in desktop Chrome or Edge.
 
